@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SmartClass – Live Camera QR Scanner</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Boxicons -->
+  <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+  
+  <!-- html5-qrcode library -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --primary-light: #eef2ff;
+      --success: #10b981;
+      --success-light: #ecfdf5;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --danger-light: #fef2f2;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-glass: rgba(30, 41, 59, 0.85);
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.12);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Sarabun', 'Outfit', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.9rem 1.25rem;
+      background: var(--surface-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: #fff;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      display: grid;
+      place-items: center;
+      font-size: 1.1rem;
+      color: white;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+    }
+
+    .badge-mode {
+      padding: 0.25rem 0.65rem;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(79, 70, 229, 0.2);
+      color: #a5b4fc;
+      border: 1px solid rgba(79, 70, 229, 0.4);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .badge-mode.connected {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    /* Main Container */
+    .container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1rem;
+      max-width: 650px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* Context Header */
+    .context-card {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.9rem 1.1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .context-info h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .context-info p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 0.2rem;
+    }
+
+    /* Camera Viewport */
+    .scanner-wrapper {
+      position: relative;
+      width: 100%;
+      background: #000;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 2px solid rgba(79, 70, 229, 0.5);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+      aspect-ratio: 4/3;
+      max-height: 52vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #reader {
+      width: 100% !important;
+      height: 100% !important;
+      border: none !important;
+    }
+
+    #reader video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 18px;
+    }
+
+    /* Custom Laser Scanner Overlay */
+    .scanner-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .target-box {
+      width: 240px;
+      height: 240px;
+      border: 2px dashed rgba(255, 255, 255, 0.5);
+      border-radius: 20px;
+      position: relative;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    }
+
+    .target-corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: #6366f1;
+      border-style: solid;
+    }
+    .corner-tl { top: -2px; left: -2px; border-width: 4px 0 0 4px; border-top-left-radius: 16px; }
+    .corner-tr { top: -2px; right: -2px; border-width: 4px 4px 0 0; border-top-right-radius: 16px; }
+    .corner-bl { bottom: -2px; left: -2px; border-width: 0 0 4px 4px; border-bottom-left-radius: 16px; }
+    .corner-br { bottom: -2px; right: -2px; border-width: 0 4px 4px 0; border-bottom-right-radius: 16px; }
+
+    .laser-line {
+      position: absolute;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #818cf8, #38bdf8, transparent);
+      box-shadow: 0 0 10px #38bdf8;
+      top: 0;
+      animation: laserSweep 2.2s infinite ease-in-out;
+    }
+
+    @keyframes laserSweep {
+      0%, 100% { top: 6%; opacity: 0.4; }
+      50% { top: 92%; opacity: 1; }
+    }
+
+    /* Controls Bar */
+    .controls {
+      display: flex;
+      gap: 0.6rem;
+      width: 100%;
+      margin-top: 1rem;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-ctrl {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 0.55rem 1rem;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: all 0.2s;
+    }
+
+    .btn-ctrl:hover {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .btn-ctrl.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+    }
+
+    /* Live Feedback Banner */
+    .result-banner {
+      width: 100%;
+      margin-top: 1rem;
+      padding: 1rem;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      transition: all 0.3s;
+    }
+
+    .result-banner.success {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.4);
+    }
+
+    .result-banner.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .result-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 1.4rem;
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.1);
+      color: #94a3b8;
+    }
+
+    .result-banner.success .result-icon {
+      background: rgba(16, 185, 129, 0.2);
+      color: #10b981;
+    }
+
+    .result-banner.error .result-icon {
+      background: rgba(239, 68, 68, 0.2);
+      color: #ef4444;
+    }
+
+    .result-text h4 {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .result-text p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-top: 0.15rem;
+      word-break: break-all;
+    }
+
+    /* History List */
+    .history-card {
+      width: 100%;
+      margin-top: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.85rem 1rem;
+    }
+
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.6rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .history-items {
+      max-height: 140px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.45rem 0.65rem;
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+
+    .history-time {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    /* Settings Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .modal-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 1.5rem;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal h3 {
+      margin-bottom: 1rem;
+      font-size: 1.15rem;
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 0.4rem;
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: white;
+      font-family: inherit;
+      font-size: 0.9rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.6rem;
+      margin-top: 1.25rem;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 0.55rem 1.1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon"><i class='bx bx-scan'></i></div>
+      <span>SmartClass Scanner</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 0.5rem;">
+      <span class="badge-mode" id="connection-status">
+        <i class='bx bx-radio-circle-marked'></i> <span id="conn-text">Standalone</span>
+      </span>
+      <button class="btn-ctrl" onclick="toggleSettingsModal()" title="ตั้งค่า" style="padding: 0.4rem 0.6rem;">
+        <i class='bx bx-cog' style="font-size: 1.1rem;"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Container -->
+  <main class="container">
+    
+    <!-- Context Card -->
+    <div class="context-card">
+      <div class="context-info">
+        <h3 id="display-title">📷 พร้อมสแกน QR Code</h3>
+        <p id="display-subtitle">ส่อง QR Code นักเรียนให้อยู่ในกรอบเพื่อบันทึกข้อมูล</p>
+      </div>
+      <div id="status-tag">
+        <span style="font-size: 0.8rem; background: rgba(79,70,229,0.15); color: #818cf8; padding: 0.3rem 0.6rem; border-radius: 8px; font-weight: 600;" id="mode-badge">
+          เช็คชื่อ
+        </span>
+      </div>
+    </div>
+
+    <!-- Scanner Viewport -->
+    <div class="scanner-wrapper">
+      <div id="reader"></div>
+      <div class="scanner-overlay">
+        <div class="target-box">
+          <div class="target-corner corner-tl"></div>
+          <div class="target-corner corner-tr"></div>
+          <div class="target-corner corner-bl"></div>
+          <div class="target-corner corner-br"></div>
+          <div class="laser-line"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn-ctrl" id="btn-camera-switch" onclick="switchCamera()">
+        <i class='bx bx-sync'></i> สลับกล้อง (<span id="cam-facing-text">หลัง</span>)
+      </button>
+      <button class="btn-ctrl" id="btn-torch" onclick="toggleTorch()" style="display:none;">
+        <i class='bx bx-bulb'></i> ไฟฉาย
+      </button>
+      <button class="btn-ctrl" onclick="toggleMute()" id="btn-sound">
+        <i class='bx bx-volume-full'></i> เสียงเตือน
+      </button>
+    </div>
+
+    <!-- Feedback Banner -->
+    <div class="result-banner" id="result-banner">
+      <div class="result-icon" id="result-icon"><i class='bx bx-qr-scan'></i></div>
+      <div class="result-text">
+        <h4 id="result-title">กำลังรันกล้องสแกนเนอร์...</h4>
+        <p id="result-desc">เล็งกล้องไปที่ QR Code ของนักเรียน</p>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="history-card">
+      <div class="history-header">
+        <span>รายการที่สแกนแล้ว (<span id="history-count">0</span>)</span>
+        <button onclick="clearHistory()" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.78rem;">ล้างประวัติ</button>
+      </div>
+      <div class="history-items" id="history-list">
+        <div style="text-align:center; color:var(--text-muted); padding:0.8rem; font-size:0.8rem;">ยังไม่มีรายการสแกน</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay" id="settings-modal">
+    <div class="modal">
+      <h3>⚙️ ตั้งค่าระบบสแกนเนอร์</h3>
+      <div class="form-group">
+        <label>Google Apps Script Web App URL (สำหรับการยิงตรง):</label>
+        <input type="text" id="cfg-gas-url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec">
+      </div>
+      <div class="form-group">
+        <label>Class ID / Room ID (รหัสห้องเรียน):</label>
+        <input type="text" id="cfg-class-id" class="form-input" placeholder="เช่น C001">
+      </div>
+      <div class="form-group">
+        <label>โหมดการสแกน (Mode):</label>
+        <select id="cfg-mode" class="form-input">
+          <option value="attendance">เช็คชื่อเข้าเรียน (Attendance)</option>
+          <option value="submission">รับงาน / การบ้าน (Submission)</option>
+          <option value="special_points">คะแนนพิเศษ (Special Points)</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-ctrl" onclick="toggleSettingsModal()">ปิด</button>
+        <button class="btn-primary" onclick="saveSettings()">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // CONFIG & STATE
+    // ==========================================
+    const urlParams = new URLSearchParams(window.location.search);
+    let state = {
+      mode: urlParams.get('mode') || localStorage.getItem('sc_mode') || 'attendance',
+      classId: urlParams.get('classId') || localStorage.getItem('sc_classId') || '',
+      className: urlParams.get('className') || localStorage.getItem('sc_className') || '',
+      assignmentId: urlParams.get('assignmentId') || '',
+      gasUrl: urlParams.get('gasUrl') || localStorage.getItem('sc_gasUrl') || '',
+      soundEnabled: true,
+      currentFacingMode: 'environment', // 'environment' (back) or 'user' (front)
+      isTorchOn: false,
+      hasTorch: false,
+      isScanning: true,
+      scanHistory: []
+    };
+
+    let html5QrCode = null;
+    let audioCtx = null;
+
+    // ==========================================
+    // AUDIO SYNTHESIZER (BEEP SOUND)
+    // ==========================================
+    function playBeep(type = 'success') {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === 'success') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
+          osc.frequency.exponentialRampToValueAtTime(1760, audioCtx.currentTime + 0.12); // A6
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+          osc.start(audioCtx.currentTime);
+          osc.stop(audioCtx.currentTime + 0.15);
+        } else {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+          osc.frequency.linearRampToValueAtTime(150, audioCtx.currentTime + 0.2);
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+          osc.start(audioCtx.currentTime);
+          osc.stop(audioCtx.currentTime + 0.2);
+        }
+      } catch (e) {
+        console.warn('Audio play error:', e);
+      }
+    }
+
+    // ==========================================
+    // INITIALIZATION & UI
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateUIContext();
+      initScanner();
+      checkParentConnection();
+    });
+
+    function checkParentConnection() {
+      const isPopup = window.opener && !window.opener.closed;
+      const connBadge = document.getElementById('connection-status');
+      const connText = document.getElementById('conn-text');
+
+      if (isPopup) {
+        connBadge.className = 'badge-mode connected';
+        connText.textContent = 'เชื่อมกับหน้าต่างหลักแล้ว';
+      } else {
+        connBadge.className = 'badge-mode';
+        connText.textContent = state.gasUrl ? 'เชื่อม Direct API' : 'Standalone';
+      }
+    }
+
+    function updateUIContext() {
+      const titleEl = document.getElementById('display-title');
+      const subEl = document.getElementById('display-subtitle');
+      const modeBadge = document.getElementById('mode-badge');
+
+      if (state.mode === 'attendance') {
+        modeBadge.textContent = 'เช็คชื่อ';
+        titleEl.textContent = state.className ? `เช็คชื่อ: ${state.className}` : 'พร้อมสแกนเช็คชื่อ';
+      } else if (state.mode === 'submission') {
+        modeBadge.textContent = 'รับงาน';
+        titleEl.textContent = state.className ? `รับงาน: ${state.className}` : 'พร้อมสแกนส่งงาน';
+      } else if (state.mode === 'special_points') {
+        modeBadge.textContent = 'คะแนนพิเศษ';
+        titleEl.textContent = state.className ? `คะแนนพิเศษ: ${state.className}` : 'พร้อมมอบคะแนนพิเศษ';
+      }
+    }
+
+    // ==========================================
+    // SCANNER SETUP
+    // ==========================================
+    async function initScanner() {
+      const readerEl = document.getElementById('reader');
+      if (!readerEl) return;
+
+      html5QrCode = new Html5Qrcode("reader");
+
+      const config = {
+        fps: 15,
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.333334
+      };
+
+      try {
+        await html5QrCode.start(
+          { facingMode: state.currentFacingMode },
+          config,
+          onScanSuccess,
+          onScanError
+        );
+
+        setBanner('ready', 'กล้องพร้อมทำงานแล้ว', 'ส่อง QR Code นักเรียนให้อยู่ในกรอบ');
+        checkTorchSupport();
+      } catch (err) {
+        console.error("Camera start error:", err);
+        setBanner('error', 'ไม่สามารถเข้าถึงกล้องได้', 'กรุณากดอนุญาตการใช้กล้องในเบราว์เซอร์ (' + err.message + ')');
+      }
+    }
+
+    async function switchCamera() {
+      if (!html5QrCode) return;
+      try {
+        await html5QrCode.stop();
+        state.currentFacingMode = state.currentFacingMode === 'environment' ? 'user' : 'environment';
+        document.getElementById('cam-facing-text').textContent = state.currentFacingMode === 'environment' ? 'หลัง' : 'หน้า';
+        await initScanner();
+      } catch (e) {
+        console.warn('Switch camera error:', e);
+      }
+    }
+
+    async function checkTorchSupport() {
+      try {
+        const track = html5QrCode.getRunningTrackCapabilities();
+        if (track && track.torch) {
+          document.getElementById('btn-torch').style.display = 'inline-flex';
+          state.hasTorch = true;
+        } else {
+          document.getElementById('btn-torch').style.display = 'none';
+        }
+      } catch (e) {}
+    }
+
+    async function toggleTorch() {
+      if (!state.hasTorch || !html5QrCode) return;
+      state.isTorchOn = !state.isTorchOn;
+      try {
+        await html5QrCode.applyVideoConstraints({
+          advanced: [{ torch: state.isTorchOn }]
+        });
+        document.getElementById('btn-torch').classList.toggle('active', state.isTorchOn);
+      } catch (e) {
+        console.warn('Torch error:', e);
+      }
+    }
+
+    function toggleMute() {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('btn-sound');
+      btn.innerHTML = state.soundEnabled ? "<i class='bx bx-volume-full'></i> เสียงเตือน" : "<i class='bx bx-volume-mute'></i> ปิดเสียง";
+      btn.classList.toggle('active', !state.soundEnabled);
+    }
+
+    // ==========================================
+    // SCAN PROCESSING
+    // ==========================================
+    let lastScanTime = 0;
+    let lastScanText = '';
+
+    async function onScanSuccess(decodedText) {
+      const now = Date.now();
+      // Debounce consecutive scans of same code within 2.5s
+      if (decodedText === lastScanText && (now - lastScanTime) < 2500) {
+        return;
+      }
+      lastScanTime = now;
+      lastScanText = decodedText;
+
+      playBeep('success');
+      setBanner('success', 'สแกนสำเร็จ: ' + decodedText, 'กำลังส่งข้อมูลไปยังระบบ...');
+
+      // 1. Send to parent window via postMessage if opened as popup
+      let sentToParent = false;
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage({
+            type: 'QR_SCANNED_EXTERNAL',
+            data: decodedText
+          }, '*');
+          sentToParent = true;
+        } catch (e) {
+          console.warn('postMessage to opener failed:', e);
+        }
+      }
+
+      // 2. Direct API Mode if GAS URL configured and not in popup
+      if (!sentToParent && state.gasUrl) {
+        await sendDirectAPI(decodedText);
+      } else {
+        addHistory(decodedText, 'ส่งข้อมูลไปยังหน้าหลักสำเร็จ', true);
+      }
+    }
+
+    function onScanError(errorMessage) {
+      // Ignore scan frame decode misses
+    }
+
+    async function sendDirectAPI(userId) {
+      const endpoint = state.gasUrl;
+      const payload = {
+        action: state.mode === 'attendance' ? 'recordAttendance' : (state.mode === 'submission' ? 'recordSubmission' : 'recordSpecialPoints'),
+        userId: userId,
+        classId: state.classId,
+        assignmentId: state.assignmentId
+      };
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.success) {
+          setBanner('success', 'บันทึกสำเร็จ!', data.message);
+          addHistory(userId, data.message, true);
+        } else {
+          playBeep('error');
+          setBanner('error', 'แจ้งเตือน', data.message);
+          addHistory(userId, data.message, false);
+        }
+      } catch (err) {
+        setBanner('error', 'ส่งข้อมูลไม่สำเร็จ', err.message);
+        addHistory(userId, 'ข้อผิดพลาด: ' + err.message, false);
+      }
+    }
+
+    // ==========================================
+    // UI HELPERS & HISTORY
+    // ==========================================
+    function setBanner(type, title, desc) {
+      const banner = document.getElementById('result-banner');
+      const icon = document.getElementById('result-icon');
+      const titleEl = document.getElementById('result-title');
+      const descEl = document.getElementById('result-desc');
+
+      banner.className = 'result-banner ' + (type === 'success' ? 'success' : (type === 'error' ? 'error' : ''));
+      icon.innerHTML = type === 'success' ? "<i class='bx bx-check-circle'></i>" : (type === 'error' ? "<i class='bx bx-x-circle'></i>" : "<i class='bx bx-qr-scan'></i>");
+      titleEl.textContent = title;
+      descEl.textContent = desc;
+    }
+
+    function addHistory(code, msg, isSuccess) {
+      state.scanHistory.unshift({ code, msg, isSuccess, time: new Date() });
+      if (state.scanHistory.length > 25) state.scanHistory.pop();
+
+      const countEl = document.getElementById('history-count');
+      const listEl = document.getElementById('history-list');
+      countEl.textContent = state.scanHistory.length;
+
+      let html = '';
+      state.scanHistory.forEach(item => {
+        const timeStr = item.time.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const iconColor = item.isSuccess ? '#10b981' : '#ef4444';
+        const iconName = item.isSuccess ? 'bx-check' : 'bx-x';
+
+        html += `
+          <div class="history-item">
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <i class='bx ${iconName}' style="color:${iconColor}; font-size:1.1rem;"></i>
+              <div>
+                <strong>${item.code}</strong>
+                <div style="font-size:0.75rem; color:#94a3b8;">${item.msg}</div>
+              </div>
+            </div>
+            <span class="history-time">${timeStr}</span>
+          </div>
+        `;
+      });
+      listEl.innerHTML = html;
+    }
+
+    function clearHistory() {
+      state.scanHistory = [];
+      document.getElementById('history-count').textContent = '0';
+      document.getElementById('history-list').innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:0.8rem; font-size:0.8rem;">ยังไม่มีรายการสแกน</div>';
+    }
+
+    // ==========================================
+    // SETTINGS MODAL
+    // ==========================================
+    function toggleSettingsModal() {
+      const modal = document.getElementById('settings-modal');
+      const isOpen = modal.classList.contains('open');
+      if (!isOpen) {
+        document.getElementById('cfg-gas-url').value = state.gasUrl || '';
+        document.getElementById('cfg-class-id').value = state.classId || '';
+        document.getElementById('cfg-mode').value = state.mode || 'attendance';
+      }
+      modal.classList.toggle('open', !isOpen);
+    }
+
+    function saveSettings() {
+      state.gasUrl = document.getElementById('cfg-gas-url').value.trim();
+      state.classId = document.getElementById('cfg-class-id').value.trim();
+      state.mode = document.getElementById('cfg-mode').value;
+
+      localStorage.setItem('sc_gasUrl', state.gasUrl);
+      localStorage.setItem('sc_classId', state.classId);
+      localStorage.setItem('sc_mode', state.mode);
+
+      updateUIContext();
+      checkParentConnection();
+      toggleSettingsModal();
+    }
+  </script>
+</body>
+</html>
